@@ -6,7 +6,14 @@ import { Upload } from "lucide-react";
 
 import { WrappedExperience } from "@/components/wrapped/wrapped-experience";
 import { WrappedUpload } from "@/components/wrapped/wrapped-upload";
-import type { WrappedStats } from "@/lib/wrapped";
+import {
+  computeStats,
+  filterMessagesByYear,
+  getAvailableYears,
+  parseExport,
+  type RawConversation,
+  type WrappedStats,
+} from "@/lib/wrapped";
 
 export default function WrappedPage() {
   const [stats, setStats] = React.useState<WrappedStats | null>(null);
@@ -36,21 +43,37 @@ export default function WrappedPage() {
     }, 2000);
 
     try {
-      const formData = new FormData();
-      formData.append("file", file);
+      // Read file content client-side
+      const text = await file.text();
+      let exportData: RawConversation[];
 
-      const response = await fetch("/api/wrapped/analyze", {
-        method: "POST",
-        body: formData,
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to process file");
+      try {
+        exportData = JSON.parse(text);
+      } catch {
+        throw new Error("Invalid JSON file. Please upload a valid ChatGPT export.");
       }
 
-      setStats(data.stats);
+      // Validate it's an array of conversations
+      if (!Array.isArray(exportData)) {
+        throw new Error("Invalid ChatGPT export format. Expected an array of conversations.");
+      }
+
+      // Parse all messages
+      const allMessages = parseExport(exportData);
+
+      if (allMessages.length === 0) {
+        throw new Error("No messages found in the export.");
+      }
+
+      // Get available years and use the most recent
+      const availableYears = getAvailableYears(allMessages);
+      const targetYear = availableYears[0] ?? new Date().getFullYear();
+
+      // Filter by year and compute stats
+      const filteredMessages = filterMessagesByYear(allMessages, targetYear);
+      const computedStats = computeStats(filteredMessages);
+
+      setStats(computedStats);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
