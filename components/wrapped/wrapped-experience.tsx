@@ -42,40 +42,6 @@ const GRADIENTS = [
   "from-fuchsia-950 via-purple-900 to-indigo-950", // Finale - gradient finale
 ];
 
-// Floating orbs component for background decoration
-function FloatingOrbs() {
-  return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden">
-      <motion.div
-        className="absolute -left-20 -top-20 size-40 rounded-full bg-gradient-to-br from-cyan-500/30 to-blue-500/20 blur-3xl"
-        animate={{
-          x: [0, 30, 0],
-          y: [0, 20, 0],
-          scale: [1, 1.1, 1],
-        }}
-        transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
-      />
-      <motion.div
-        className="absolute -bottom-20 -right-20 size-40 rounded-full bg-gradient-to-br from-purple-500/30 to-pink-500/20 blur-3xl"
-        animate={{
-          x: [0, -30, 0],
-          y: [0, -20, 0],
-          scale: [1, 1.2, 1],
-        }}
-        transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
-      />
-      <motion.div
-        className="absolute left-1/2 top-1/3 size-32 -translate-x-1/2 rounded-full bg-gradient-to-br from-yellow-500/20 to-orange-500/10 blur-3xl"
-        animate={{
-          scale: [1, 1.3, 1],
-          opacity: [0.3, 0.5, 0.3],
-        }}
-        transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
-      />
-    </div>
-  );
-}
-
 // Animated gradient mesh background
 function GradientMesh() {
   return (
@@ -996,14 +962,11 @@ export function WrappedExperience({ stats, onReset }: WrappedExperienceProps) {
         data-slide-card
         className={cn(
           "relative h-[700px] w-full max-w-[395px] overflow-hidden rounded-3xl bg-gradient-to-b text-white transition-all duration-500",
-          "shadow-[0_0_60px_-15px_rgba(0,200,255,0.3),0_25px_50px_-12px_rgba(0,0,0,0.5)]",
-          "ring-1 ring-white/10",
           GRADIENTS[currentSlide]
         )}
       >
         {/* Animated background effects */}
         <GradientMesh />
-        <FloatingOrbs />
 
         {/* Gradient overlay for depth */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/20" />
