@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertCircle, Lock, Upload, X } from 'lucide-react';
+import { AlertCircle, Lock, Upload, X, Loader2 } from 'lucide-react';
 import Image from 'next/image';
 
 import { cn } from '@/lib/utils';
@@ -12,9 +12,39 @@ interface WrappedUploadProps {
   error: string | null;
 }
 
+async function extractJsonFromZip(zipFile: File): Promise<File | null> {
+  const JSZip = (await import('jszip')).default;
+  const zip = await JSZip.loadAsync(zipFile);
+
+  // Look for conversations.json in the zip
+  const jsonFile = zip.file(/conversations\.json$/i)[0];
+
+  if (!jsonFile) {
+    // Try to find it in any subdirectory
+    const allFiles = Object.keys(zip.files);
+    const conversationsPath = allFiles.find(path =>
+      path.toLowerCase().endsWith('conversations.json')
+    );
+
+    if (!conversationsPath) {
+      return null;
+    }
+
+    const content = await zip.file(conversationsPath)?.async('blob');
+    if (!content) return null;
+
+    return new File([content], 'conversations.json', { type: 'application/json' });
+  }
+
+  const content = await jsonFile.async('blob');
+  return new File([content], 'conversations.json', { type: 'application/json' });
+}
+
 export function WrappedUpload({ onUpload, error }: WrappedUploadProps) {
   const [isDragging, setIsDragging] = React.useState(false);
   const [selectedImage, setSelectedImage] = React.useState<string | null>(null);
+  const [isProcessing, setIsProcessing] = React.useState(false);
+  const [processingError, setProcessingError] = React.useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -27,20 +57,48 @@ export function WrappedUpload({ onUpload, error }: WrappedUploadProps) {
     setIsDragging(false);
   };
 
+  const processFile = async (file: File) => {
+    setProcessingError(null);
+
+    if (file.name.endsWith('.json')) {
+      onUpload(file);
+      return;
+    }
+
+    if (file.name.endsWith('.zip')) {
+      setIsProcessing(true);
+      try {
+        const jsonFile = await extractJsonFromZip(file);
+        if (jsonFile) {
+          onUpload(jsonFile);
+        } else {
+          setProcessingError('Could not find conversations.json in the ZIP file');
+        }
+      } catch {
+        setProcessingError('Failed to extract ZIP file');
+      } finally {
+        setIsProcessing(false);
+      }
+      return;
+    }
+
+    setProcessingError('Please upload a .json or .zip file');
+  };
+
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
 
     const file = e.dataTransfer.files[0];
-    if (file && file.name.endsWith('.json')) {
-      onUpload(file);
+    if (file) {
+      processFile(file);
     }
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      onUpload(file);
+      processFile(file);
     }
   };
 
@@ -70,31 +128,37 @@ export function WrappedUpload({ onUpload, error }: WrappedUploadProps) {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".json"
+            accept=".json,.zip"
             onChange={handleFileSelect}
             className="hidden"
           />
           <div className="flex flex-col items-center gap-4">
             <div className="rounded-full bg-white/10 p-4">
-              <Upload className="size-8 text-white/70" />
+              {isProcessing ? (
+                <Loader2 className="size-8 text-white/70 animate-spin" />
+              ) : (
+                <Upload className="size-8 text-white/70" />
+              )}
             </div>
             <div>
               <p className="font-medium text-white">
-                Drop conversations.json here
+                {isProcessing ? 'Extracting...' : 'Drop your ChatGPT export here'}
               </p>
-              <p className="mt-1 text-sm text-white/50">or click to browse</p>
+              <p className="mt-1 text-sm text-white/50">
+                {isProcessing ? 'Finding conversations.json' : 'conversations.json or ZIP file'}
+              </p>
             </div>
           </div>
         </div>
 
-        {error && (
+        {(error || processingError) && (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             className="mt-4 flex items-center justify-center gap-2 text-red-400"
           >
             <AlertCircle className="size-4" />
-            <span className="text-sm">{error}</span>
+            <span className="text-sm">{error || processingError}</span>
           </motion.div>
         )}
 
@@ -106,43 +170,22 @@ export function WrappedUpload({ onUpload, error }: WrappedUploadProps) {
         {/* How to get your data */}
         <div className="mt-8">
           <p className="mb-4 text-sm font-medium text-white/50">How to get your data</p>
-          <div className="grid grid-cols-2 gap-4">
-            {/* Step 1 */}
-            <button
-              onClick={() => setSelectedImage('/1.png')}
-              className="group rounded-xl border border-white/10 bg-white/5 p-3 text-left transition-all hover:border-white/20 hover:bg-white/10"
-            >
-              <div className="relative mb-2 aspect-video overflow-hidden rounded-lg bg-black/20">
-                <Image
-                  src="/1.png"
-                  alt="Export data from ChatGPT"
-                  fill
-                  className="object-cover transition-transform group-hover:scale-105"
-                />
-              </div>
-              <p className="text-xs font-medium text-white/70">
-                <span className="text-cyan-400">1.</span> Export your data from ChatGPT settings & download from email
-              </p>
-            </button>
-
-            {/* Step 2 */}
-            <button
-              onClick={() => setSelectedImage('/2.png')}
-              className="group rounded-xl border border-white/10 bg-white/5 p-3 text-left transition-all hover:border-white/20 hover:bg-white/10"
-            >
-              <div className="relative mb-2 aspect-video overflow-hidden rounded-lg bg-black/20">
-                <Image
-                  src="/2.png"
-                  alt="Upload conversations.json"
-                  fill
-                  className="object-cover transition-transform group-hover:scale-105"
-                />
-              </div>
-              <p className="text-xs font-medium text-white/70">
-                <span className="text-cyan-400">2.</span> Unzip the folder & upload conversations.json
-              </p>
-            </button>
-          </div>
+          <button
+            onClick={() => setSelectedImage('/1.png')}
+            className="group w-full rounded-xl border border-white/10 bg-white/5 p-4 text-left transition-all hover:border-white/20 hover:bg-white/10"
+          >
+            <div className="relative mb-3 aspect-video overflow-hidden rounded-lg bg-black/20">
+              <Image
+                src="/1.png"
+                alt="Export data from ChatGPT"
+                fill
+                className="object-cover transition-transform group-hover:scale-105"
+              />
+            </div>
+            <p className="text-sm font-medium text-white/70">
+              Export your data from ChatGPT settings, download from email & upload the ZIP file here
+            </p>
+          </button>
         </div>
       </motion.div>
 
@@ -160,7 +203,7 @@ export function WrappedUpload({ onUpload, error }: WrappedUploadProps) {
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
-              className="relative max-h-[90vh] max-w-4xl"
+              className="relative max-h-[90vh] max-w-8xl"
               onClick={(e) => e.stopPropagation()}
             >
               <button
